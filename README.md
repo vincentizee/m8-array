@@ -58,7 +58,7 @@ You need:
 
 ## Getting started
 
-1. Download the zip from Releases and unpack it in a folder of your own, not in Program Files.
+1. Download the zip from [Releases](https://github.com/vincentizee/m8-array/releases) and unpack it in a folder of your own, not in Program Files.
 2. Close m8c or anything else that uses the M8. Only one program can hold it.
 3. Start `m8-array.exe` and click **Connect M8**. The app looks up the name of the song, which takes less than a second.
 4. If it has not seen the song before, you can choose **Read it**, or let it fill in while you edit. Reading it once is better: otherwise you will see `???` in places, and the app cannot tell everywhere an edit reaches. It takes about a minute for a large song, and Esc stops it.
