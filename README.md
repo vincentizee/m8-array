@@ -2,7 +2,7 @@
 
 A companion for a [Dirtywave M8](https://dirtywave.com/) connected by USB. It shows **all 8 tracks side by side**, with the previous phrases above and the next ones below, while you keep editing on the real M8.
 
-![Typing notes on two tracks, then playing both](gifs/typing.gif)
+![Typing notes into a phrase](gifs/typing.gif)
 
 This is an attempt to make writing and editing on the M8 as frictionless and intuitive as possible, by faking quality-of-life changes, layouts from other trackers, and ideas I've had over several years with the regular single-screen M8 and LSDj. The most obvious one is seeing all 8 tracks at once, for clarity and a better perspective. There are also shortcuts you can customize, and macros that do the moving around for you.
 
@@ -32,11 +32,11 @@ Unofficial: not made, endorsed or supported by Dirtywave.
 
 - Shows playheads for all tracks, can start from a point you set, and can give each note its own colour.
 
-  ![Setting a start point, changing a note and playing from there](gifs/markers.gif)
+  ![Setting a start point and playing from it](gifs/markers.gif)
 
 - Highlights every second row across all tracks, in a shade of your theme, so rhythms are easier to see. **Rows** sets it to another number, or off.
 
-  ![Another number of rows to highlight](gifs/rows.gif)
+  ![Highlighting every 4th, 7th or 12th row, or none](gifs/rows.gif)
 
 - Remembers what it has read from the M8 in small `.m8a` files, so a song is remembered between sessions.
 
