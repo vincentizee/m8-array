@@ -1,0 +1,873 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>m8-array</title>
+    <style>
+      :root {
+        --bg: #000;
+        --dim: rgb(24, 48, 96);
+        --mid: rgb(32, 68, 136);
+        --pink: rgb(216, 8, 120);
+        --white: rgb(224, 228, 248);
+        --purple: rgb(136, 84, 152);
+        --teal: #38e0c8;
+        --ink: #f4f0ff;
+        --line: color-mix(in srgb, var(--purple) 22%, var(--bg));
+        --row: color-mix(in srgb, var(--mid) 32%, var(--bg));
+        --veil: color-mix(in srgb, var(--bg) 85%, transparent);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: color-mix(in srgb, var(--purple) 65%, var(--ink));
+        font:
+          bold 12px Consolas,
+          'Cascadia Mono',
+          monospace;
+        height: 100vh;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      header {
+        position: relative;
+        display: flex;
+        gap: 4px 10px;
+        align-items: center;
+        padding: 4px 10px;
+        flex-wrap: wrap;
+      }
+      /* two rows: the song and the M8, and below them the buttons, in groups; the first group under the
+   song */
+      #tools {
+        flex: 1 0 100%;
+        display: flex;
+        gap: 4px 18px;
+        flex-wrap: wrap;
+      }
+      #tools > span {
+        display: flex;
+        gap: 6px;
+      }
+      #tools > :first-child {
+        flex: 1 1 0;
+        min-width: 190px;
+      }
+      #tools > :first-child:has(#offer:not([hidden])) {
+        min-width: 370px;
+      }
+      #tools button {
+        flex: none;
+        white-space: nowrap;
+      }
+      /* a check that the app would like to do: only when it is clicked */
+      #offer {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        min-width: 0;
+        margin-left: 12px;
+        color: var(--ink);
+      }
+      #offer[hidden] {
+        display: none;
+      }
+      #offer button {
+        border-color: var(--pink);
+      }
+      #because {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .live #pos {
+        display: none;
+      }
+      select,
+      button {
+        background: color-mix(in srgb, var(--purple) 12%, var(--bg));
+        color: var(--ink);
+        border: 1px solid color-mix(in srgb, var(--mid) 85%, var(--ink));
+        font: inherit;
+        padding: 2px 6px;
+      }
+      select {
+        max-width: 220px;
+      }
+      #beat,
+      #octave,
+      #stepby {
+        appearance: none;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 1px solid var(--pink);
+      }
+      #pos,
+      #read {
+        color: var(--ink);
+      }
+      #file:empty {
+        display: none;
+      }
+      #frame {
+        min-width: calc(15ch + 14px);
+      }
+      #keybox {
+        inset: auto 10px auto auto;
+        margin: 0;
+        padding: 12px 14px;
+        background: var(--bg);
+        color: inherit;
+        border: 1px solid var(--mid);
+        box-shadow: 0 0 30px 10px var(--veil);
+        max-width: calc(100vw - 20px);
+        max-height: 80vh;
+        overflow: auto;
+      }
+      #keybox table {
+        border-spacing: 0 3px;
+      }
+      #keybox td {
+        padding: 0 18px 0 0;
+      }
+      #keybox td + td {
+        padding: 0;
+      }
+      #keybox button {
+        min-width: 11ch;
+      }
+      #keybox .set {
+        border-color: var(--teal);
+        color: var(--teal);
+      }
+      #keybox p {
+        margin: 8px 0;
+        max-width: 46ch;
+        color: var(--ink);
+        min-height: 1.2em;
+      }
+      #keybox .piano {
+        display: grid;
+        grid-template-columns: repeat(20, 1fr);
+        gap: 3px;
+        margin: 4px 0 8px;
+      }
+      #keybox .piano button {
+        min-width: 0;
+        padding: 1px 0;
+      }
+      #keybox .piano small {
+        display: block;
+        opacity: 0.75;
+        font-size: 0.85em;
+      }
+      #keybox .fixed {
+        border-top: 1px solid var(--line);
+        margin-top: 10px;
+        padding-top: 7px;
+      }
+      /* one line of room whatever it says, so that the grid below never moves */
+      #status {
+        flex: 1 1 0;
+        min-width: 28ch;
+        height: 1.3em;
+        line-height: 1.3;
+      }
+      #read {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      /* too long for its line: for a while it hangs below the buttons, over the top of the tracks */
+      #read.long {
+        position: absolute;
+        z-index: 6;
+        top: calc(100% + 4px);
+        max-width: min(90ch, calc(100vw - 20px));
+        padding: 8px 12px;
+        white-space: normal;
+        background: var(--bg);
+        border: 1px solid var(--mid);
+        box-shadow: 0 20px 24px 0 var(--veil);
+      }
+      #play {
+        color: var(--teal);
+        flex: 0 1 auto;
+        max-width: 45%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      button[aria-pressed='true'] {
+        border-color: var(--teal);
+        color: var(--teal);
+      }
+      main {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+      }
+      #stage {
+        position: relative;
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+      }
+      #grid {
+        position: absolute;
+        inset: 0;
+        overflow: auto hidden;
+        display: grid;
+        grid-template-columns: 5ch repeat(8, max-content);
+        column-gap: 2.4ch;
+        align-content: center;
+        justify-content: space-between;
+        padding: 0 10px;
+        outline: none;
+        line-height: 1.22;
+      }
+      /* without the effects: the same distance from each track to the next, with the numbers of the first one
+         beside it as well */
+      .nofx #grid {
+        grid-template-columns: 5ch repeat(7, minmax(max-content, 1fr)) max-content;
+      }
+      .nofx .cell {
+        justify-self: start;
+      }
+      .cell {
+        white-space: pre;
+        opacity: 0.75;
+        padding: 3px 0 5px;
+      }
+      .now,
+      .cell.on {
+        opacity: 1;
+      }
+      .dup-tint .same {
+        background: color-mix(in srgb, var(--pink) 13%, transparent);
+      }
+      .uses {
+        position: absolute;
+        top: 3px;
+        padding: 0 0.5ch;
+        color: var(--ink);
+      }
+      .uses.calm {
+        padding: 0;
+      }
+      .uses.many {
+        background: var(--pink);
+        color: var(--bg);
+      }
+      .ms {
+        position: absolute;
+        left: -1.7ch;
+        top: 3px;
+        color: var(--purple);
+      }
+      .ms.S {
+        color: var(--pink);
+      }
+      .h {
+        color: var(--purple);
+      }
+      .on .h {
+        color: var(--white);
+      }
+      i,
+      s,
+      u {
+        font-style: normal;
+        text-decoration: none;
+      }
+      i {
+        color: var(--pink);
+      }
+      .notes .n0 {
+        color: var(--n0);
+      }
+      .notes .n1 {
+        color: var(--n1);
+      }
+      .notes .n2 {
+        color: var(--n2);
+      }
+      .notes .n3 {
+        color: var(--n3);
+      }
+      .notes .n4 {
+        color: var(--n4);
+      }
+      .notes .n5 {
+        color: var(--n5);
+      }
+      .notes .n6 {
+        color: var(--n6);
+      }
+      .notes .n7 {
+        color: var(--n7);
+      }
+      .notes .n8 {
+        color: var(--n8);
+      }
+      .notes .n9 {
+        color: var(--n9);
+      }
+      .notes .n10 {
+        color: var(--n10);
+      }
+      .notes .n11 {
+        color: var(--n11);
+      }
+      s {
+        color: var(--dim);
+      }
+      u {
+        color: var(--mid);
+      }
+      .row {
+        background: var(--row);
+      }
+      b {
+        font-weight: inherit;
+        background: var(--pink);
+        color: var(--bg);
+      }
+      [data-t] {
+        position: relative;
+      }
+      /* around the steps, below the header and its tag: the phrase being edited when it plays in other
+   places too, and those places. Above the M8's own phrase, below its cursor */
+      .dup-frame :is(.shared, .same)::after {
+        content: '';
+        position: absolute;
+        z-index: 2;
+        inset: calc(3px + 1.22em) -0.65ch 1px;
+        border: 1px solid var(--pink);
+        pointer-events: none;
+      }
+      /* step numbers in the gap before a track, clear of the playhead and the M8's own phrase, which reach
+   .5ch into it */
+      .num::before {
+        content: '\A 0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9\A A\A B\A C\A D\A E\A F';
+        position: absolute;
+        left: -1.7ch;
+        top: 3px;
+        color: var(--purple);
+        pointer-events: none;
+      }
+      /* the row highlight: one band across all tracks, behind everything else. The M8's own phrase has it
+   painted in, see m8screen.js */
+      .steps {
+        position: relative;
+        opacity: 1;
+        isolation: isolate;
+      }
+      .steps:not(.now) {
+        color: color-mix(in srgb, currentColor 75%, transparent);
+      }
+      .beat {
+        position: absolute;
+        z-index: -1;
+        left: -10px;
+        width: var(--w);
+        top: calc(3px + 1.22em);
+        height: calc(16 * 1.22em);
+        background: repeating-linear-gradient(
+          var(--beat) 0 1.22em,
+          transparent 1.22em calc(var(--every) * 1.22em)
+        );
+        pointer-events: none;
+      }
+      .plain .beat {
+        display: none;
+      }
+      /* a T on its side where a new song row, and so the next chains, begin; as bright below and above the
+   current phrase, where only the numbers are dimmed */
+      .first::before,
+      .first::after {
+        content: '';
+        position: absolute;
+        left: -8px;
+        background: var(--pink);
+        pointer-events: none;
+      }
+      .first::before {
+        top: -1.83em;
+        width: 4px;
+        height: 3.66em;
+      }
+      .first::after {
+        top: -2px;
+        width: calc(5ch + 8px);
+        height: 4px;
+      }
+      /* a dashed line one phrase ahead of that: where the last phrase begins, and on the way up where the
+   first one ends */
+      .edge::before {
+        content: '';
+        position: absolute;
+        left: -8px;
+        top: -2px;
+        width: calc(9.9ch + 8px);
+        height: 3px;
+        background: repeating-linear-gradient(90deg, var(--teal) 0 2ch, transparent 2ch 2.9ch);
+        pointer-events: none;
+      }
+      #inline {
+        position: absolute;
+        overflow: hidden;
+        pointer-events: none;
+        display: none;
+      }
+      #inline canvas {
+        position: absolute;
+      }
+      #cursor {
+        position: absolute;
+        z-index: 3;
+        pointer-events: none;
+        display: none;
+      }
+      #pick {
+        position: absolute;
+        z-index: 3;
+        display: none;
+        pointer-events: none;
+        outline: 1px solid var(--teal);
+        outline-offset: 1px;
+      }
+      #map {
+        position: absolute;
+        z-index: 4;
+        bottom: 6px;
+        overflow: hidden auto;
+        scrollbar-width: none;
+        background: var(--bg);
+        box-shadow:
+          0 0 0 6px var(--bg),
+          0 0 16px 12px var(--veil);
+        line-height: 1.22;
+        white-space: pre;
+        user-select: none;
+      }
+      #map[hidden] {
+        display: none;
+      }
+      #map div {
+        color: var(--mid);
+        padding: 0 0.5ch;
+      }
+      #map span {
+        cursor: pointer;
+      }
+      #map .n {
+        color: var(--pink);
+      }
+      #map .q {
+        color: var(--mid);
+      }
+      #map .mark {
+        color: var(--purple);
+      }
+      #map .none {
+        color: var(--dim);
+        cursor: default;
+      }
+      #map .view {
+        background: var(--row);
+      }
+      #map .here {
+        background: color-mix(in srgb, var(--purple) 26%, var(--bg));
+        color: var(--white);
+      }
+      #map .here .at {
+        background: var(--white);
+        color: var(--bg);
+      }
+      /* fast travel: the cursor on the map is where it goes, and a frame is left where the M8 is */
+      #map .here .go,
+      #map .go {
+        background: var(--white);
+        color: var(--bg);
+      }
+      #map.trip .here .at:not(.go) {
+        background: none;
+        color: inherit;
+        box-shadow: inset 0 0 0 1px var(--white);
+      }
+      #grid .start,
+      #map .start {
+        background: var(--teal);
+        color: var(--bg);
+      }
+      #map .playing {
+        box-shadow: inset 0 -2px var(--teal);
+      }
+      #m8 {
+        display: none;
+        background: var(--bg);
+      }
+      #stage #m8 {
+        position: absolute;
+        z-index: 5;
+        box-shadow:
+          0 0 0 14px var(--bg),
+          0 0 50px 40px var(--veil);
+      }
+      #checking {
+        position: absolute;
+        z-index: 7;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        width: 44ch;
+        max-width: calc(100% - 20px);
+        padding: 16px 20px;
+        background: var(--bg);
+        border: 1px solid var(--teal);
+        color: var(--ink);
+        text-align: center;
+        font-size: 14px;
+        line-height: 1.5;
+        box-shadow: 0 0 40px 30px var(--veil);
+      }
+      #checking[hidden] {
+        display: none;
+      }
+      #checking p {
+        margin: 0;
+      }
+      #checking p + p {
+        font-size: 12px;
+      }
+      #checking div {
+        height: 4px;
+        margin: 10px 0;
+        background: var(--line);
+      }
+      #checking div i {
+        display: block;
+        height: 100%;
+        width: 0;
+        background: var(--teal);
+      }
+      #ask {
+        position: absolute;
+        z-index: 7;
+        left: 50%;
+        top: 10px;
+        transform: translateX(-50%);
+        width: 62ch;
+        max-width: calc(100% - 20px);
+        padding: 12px 16px;
+        background: var(--bg);
+        border: 1px solid var(--teal);
+        color: var(--ink);
+        box-shadow: 0 0 30px 14px var(--veil);
+        line-height: 1.45;
+      }
+      #ask[hidden] {
+        display: none;
+      }
+      #ask p {
+        margin: 0 0 8px;
+      }
+      #ask p:first-child {
+        font-size: 14px;
+      }
+      #ask p + p {
+        font-weight: normal;
+      }
+      #ask span {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .locked #grid,
+      .locked #map,
+      .locked #inline {
+        opacity: 0.35;
+      }
+      #dock {
+        display: none;
+        padding: 10px;
+        border-left: 1px solid var(--line);
+      }
+      .live.corner #dock {
+        display: block;
+      }
+      #dock #m8 {
+        display: block;
+        width: 320px;
+        height: 240px;
+      }
+      .ph {
+        position: absolute;
+        z-index: 2;
+        left: -0.5ch;
+        right: -0.5ch;
+        height: 1.22em;
+        background: color-mix(in srgb, var(--teal) 42%, transparent);
+        border-left: 2px solid var(--teal);
+        pointer-events: none;
+      }
+      .ph.far {
+        z-index: 4;
+        left: auto;
+        right: auto;
+        padding: 0 0.6ch;
+        background: var(--bg);
+        border: 0;
+        color: var(--teal);
+        white-space: pre;
+      }
+      .echo {
+        background: color-mix(in srgb, var(--teal) 11%, transparent);
+        border-left-style: dotted;
+      }
+      #debug {
+        border-top: 1px solid var(--mid);
+        display: grid;
+        grid-template-columns: 1fr 34ch;
+        gap: 0 12px;
+        height: 190px;
+        padding: 6px 10px;
+        font-weight: normal;
+      }
+      #debug[hidden] {
+        display: none;
+      }
+      #debug div + form > span {
+        display: flex;
+        gap: 6px;
+      }
+      #debug span button:first-child {
+        flex: 1;
+      }
+      #debug.small {
+        height: auto;
+        padding: 3px 10px;
+        grid-template-columns: 1fr auto;
+        align-items: center;
+      }
+      .small #lines {
+        height: 1.35em;
+        overflow: hidden;
+      }
+      .small #lines div {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .small #lines div:not(:last-child),
+      .small textarea,
+      .small output,
+      .small span button:first-child {
+        display: none;
+      }
+      #lines {
+        overflow: auto;
+        white-space: pre-wrap;
+        line-height: 1.35;
+        color: var(--ink);
+      }
+      #lines div {
+        padding-left: 22ch;
+        text-indent: -22ch;
+      }
+      #lines .you {
+        color: var(--pink);
+      }
+      #lines .m8 {
+        color: color-mix(in srgb, var(--purple) 65%, var(--ink));
+      }
+      #lines .app {
+        color: var(--teal);
+      }
+      #debug form {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      #debug textarea {
+        flex: 1;
+        resize: none;
+        background: var(--bg);
+        color: var(--ink);
+        border: 1px solid var(--mid);
+        font: inherit;
+        padding: 4px 6px;
+      }
+      #debug output {
+        min-height: 1.3em;
+        color: var(--ink);
+        overflow-wrap: anywhere;
+      }
+      .on-live {
+        display: none;
+      }
+      .live .on-live {
+        display: inline-block;
+      }
+      /* the map on the side */
+      #side {
+        display: none;
+        flex: none;
+        flex-direction: column;
+        padding: 6px 0;
+        border-left: 1px solid var(--line);
+      }
+      .map-side #side {
+        display: flex;
+      }
+      #side > p {
+        display: flex;
+        justify-content: space-between;
+        margin: 0;
+        padding: 0 10px 6px;
+        color: var(--ink);
+      }
+      #side p span {
+        color: var(--purple);
+      }
+      /* the tracks keep their size, so with less room for them they scroll sideways */
+      #grid {
+        scrollbar-width: thin;
+        scrollbar-color: var(--mid) transparent;
+      }
+      .wide > #map {
+        bottom: 18px;
+      }
+      #map.peek {
+        z-index: 6;
+      }
+      #side #map {
+        position: relative;
+        bottom: auto;
+        flex: 1;
+        min-height: 0;
+        box-shadow: none;
+        font-size: max(13px, 0.65vw);
+        line-height: 1.55;
+        padding: 0;
+      }
+      #side #map div {
+        padding: 0 10px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <select id="song" aria-label="Song"></select>
+      <button id="use" hidden></button>
+      <button id="auto" hidden title="You chose this file for this song. Click to let the app choose again.">
+        Chosen by you ×
+      </button>
+      <button id="tidy" hidden></button>
+      <span id="file"></span>
+      <button id="link">Connect M8</button>
+      <span id="pos"></span>
+      <span id="status"><span id="read" role="status"></span></span>
+      <span id="play"></span>
+      <span id="tools">
+        <span>
+          <button id="sync" class="on-live">Read full song</button>
+          <button
+            id="debugger"
+            aria-pressed="false"
+            title="Shows what is pressed, what the M8 shows, and what the app does and why"
+          >
+            Debug
+          </button>
+          <span id="offer" hidden>
+            <button id="check">Check for changes</button>
+            <button id="ignore" aria-label="Ignore" title="Ignore this">×</button>
+            <span id="because" role="status"></span>
+          </span>
+        </span>
+        <span>
+          <button id="fx">Hide FX</button>
+          <button id="follow" class="on-live" aria-pressed="false">Follow playback</button>
+          <button id="showmap" aria-pressed="true">Map</button>
+          <button id="corner" class="on-live" aria-pressed="false">Corner view</button>
+        </span>
+        <span>
+          <button id="notes" aria-pressed="false">Note colours</button>
+          <button id="frame" aria-pressed="true">Duplicate tint</button>
+        </span>
+        <span>
+          <select
+            id="stepby"
+            class="on-live"
+            aria-label="Step"
+            title="How many rows the cursor goes down after a typed note, and how many Up and Down move (Alt + 0 to 9)"
+          ></select>
+          <select
+            id="beat"
+            aria-label="Row highlight"
+            title="Row highlight: another shade for every so many rows, from step 0 of each phrase"
+          ></select>
+        </span>
+        <span>
+          <select id="octave" class="on-live" aria-label="Octave of the note keys"></select>
+          <button id="keys" aria-expanded="false" popovertarget="keybox">Keys</button>
+        </span>
+      </span>
+    </header>
+    <div id="keybox" popover role="dialog" aria-label="Keys"></div>
+    <main>
+      <div id="stage">
+        <div id="grid" tabindex="0"></div>
+        <div id="inline"><canvas id="mini"></canvas></div>
+        <canvas id="cursor"></canvas>
+        <div id="map" aria-label="Song map"></div>
+        <div id="pick"></div>
+        <canvas id="m8" aria-label="M8 screen"></canvas>
+        <div id="checking" role="status" hidden>
+          <p>Checking the M8 for changes…</p>
+          <div><i></i></div>
+          <p></p>
+        </div>
+        <section id="ask" aria-label="Question" hidden>
+          <p role="status"></p>
+          <p></p>
+          <span>
+            <button id="yes"></button>
+            <button id="no"></button>
+          </span>
+        </section>
+      </div>
+      <aside id="side" aria-label="Song map">
+        <p>
+          Song
+          <span id="rows"></span>
+        </p>
+      </aside>
+      <aside id="dock"></aside>
+    </main>
+    <section id="debug" aria-label="Debug console" hidden>
+      <div id="lines" tabindex="0"></div>
+      <form>
+        <textarea
+          id="odd"
+          aria-label="What was odd?"
+          placeholder="Something odd just happened? Say what you saw and what you expected, then save. The last 10 minutes go along."
+        ></textarea>
+        <span>
+          <button>Save log</button>
+          <button type="button" id="less">Smaller</button>
+        </span>
+        <output id="logged"></output>
+      </form>
+    </section>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
