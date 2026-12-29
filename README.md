@@ -181,6 +181,8 @@ The code was written by Claude, Anthropic's AI, under the direction of the autho
 ## Thanks
 
 To [m8c](https://github.com/laamaa/m8c) for showing how to talk to the M8, and to [m8-file-parser](https://github.com/Twinside/m8-file-parser) for the song file format. See [THIRD-PARTY.md](THIRD-PARTY.md).
+To [trash80](https://github.com/trash80) for creating the wonderful hardware.
+The DirtyWave community for encouraging experimentation and being an all round awesome place.
 
 ## Licence
 
