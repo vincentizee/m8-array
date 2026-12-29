@@ -1,0 +1,11 @@
+# Your own music and notes
+Songs/
+Learned/
+Logs/
+snapshots/
+# Made by the app or the build
+app/profile/
+app/window.txt
+*.exe
+release/
+.claude/
