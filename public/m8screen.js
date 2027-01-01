@@ -1,21 +1,21 @@
 // Decodes the M8 display stream, draws it, and keeps the screen as text.
 import { pitch } from './m8song.js';
 
-const W = 320,
-  H = 240,
-  SCALE = 3,
-  CW = 8,
-  CH = 10;
+// The screen of each M8 model and the size of its letters, in the M8's own pixels, as it reports them in its
+// system packet. Every model has 40 columns and 24 rows of letters, so only the size of a letter changes and the
+// same words are read off them all. The same numbers as m8-sdk's engine/protocol.ts.
+const MODELS = [
+  { w: 320, h: 240, font: [[8, 10], [10, 12], [10, 12]] }, // Headless
+  { w: 480, h: 320, font: [[12, 14], [12, 14], [15, 16]] }, // Beta M8
+  { w: 320, h: 240, font: [[8, 10], [10, 12], [10, 12]] }, // M8 Model:01
+  { w: 480, h: 320, font: [[12, 14], [12, 14], [15, 16]] } // M8 Model:02
+];
+const SCALE = 3;
 
 export class M8Screen {
   constructor(canvas) {
-    canvas.width = W * SCALE;
-    canvas.height = H * SCALE;
+    this.canvas = canvas;
     this.g = canvas.getContext('2d');
-    this.g.scale(SCALE, SCALE);
-    this.g.font = 'bold 11px Consolas, monospace';
-    this.g.textBaseline = 'middle';
-    this.g.textAlign = 'center';
     this.cells = [];
     this.version = 0;
     this.read = {};
@@ -28,6 +28,34 @@ export class M8Screen {
     this.inline = null;
     this.tiles = [];
     this.dirty = new Set();
+    this.use(0, 0); // until the M8 says what it is: a headless one, with its small letters
+  }
+
+  // The model and the letters the M8 says it has, in its system packet: a Model:02 has a bigger screen and bigger
+  // letters. Words sit in the same 40 columns and 24 rows on every model, so the rest of this file asks this for
+  // the size of a letter rather than knowing it.
+  use(model, font) {
+    const m = MODELS[model] ?? MODELS[0],
+      [cw, ch] = m.font[font] ?? m.font[0];
+    if (this.w === m.w && this.cw === cw) return;
+    Object.assign(this, {
+      w: m.w,
+      h: m.h,
+      cw,
+      ch,
+      pad: Math.round(ch * 0.2), // where a letter's background starts below the top of its cell
+      deep: Math.round(ch * 0.6), // how far into a cell a rectangle has to reach to wipe its letter
+      scope: Math.round(ch * 2.5) // height of the waveform, at the top
+    });
+    this.canvas.width = m.w * SCALE;
+    this.canvas.height = m.h * SCALE;
+    this.g.scale(SCALE, SCALE);
+    this.g.font = `bold ${Math.round(ch * 1.1)}px Consolas, monospace`;
+    this.g.textBaseline = 'middle';
+    this.g.textAlign = 'center';
+    this.inline = null; // the copy in the grid was drawn at the old size
+    this.reset();
+    this.onSize?.();
   }
 
   // cells: the letters, by row * 40 + column. version goes up when one of them changes, so what was read from
@@ -67,7 +95,7 @@ export class M8Screen {
       dx = Math.max(0, left * dpr - x),
       dy = Math.max(0, top * dpr - y),
       at = { left: x / dpr, top: y / dpr },
-      key = [cw, lh, font, dpr, dx.toFixed(2), dy.toFixed(2)].join();
+      key = [cw, lh, font, dpr, this.cw, this.ch, dx.toFixed(2), dy.toFixed(2)].join();
     if (this.inline?.key === key) return at;
     canvas.width = Math.ceil(40 * cw * dpr) + 1;
     canvas.height = Math.ceil(24 * lh * dpr) + 1;
@@ -79,8 +107,8 @@ export class M8Screen {
     over.style.height = canvas.style.height;
     // without see-through parts its letters get the same smooth edges as the text of the grid
     const g = canvas.getContext('2d', { alpha: false }),
-      kx = (cw * dpr) / CW,
-      ky = (lh * dpr) / CH;
+      kx = (cw * dpr) / this.cw,
+      ky = (lh * dpr) / this.ch;
     g.font = `bold ${font * dpr}px Consolas, "Cascadia Mono", monospace`;
     const m = g.measureText('0'),
       up = Math.round(m.fontBoundingBoxAscent),
@@ -107,34 +135,34 @@ export class M8Screen {
   }
 
   tileRect(x, y, w, h, color) {
-    const x1 = Math.min(W, x + w),
-      y1 = Math.min(24 * CH + 2, y + h);
-    y = Math.max(2, y);
-    for (let r = Math.floor((y - 2) / CH); r * CH + 2 < y1; r++)
-      for (let c = Math.floor(x / CW); c * CW < x1; c++) {
+    const x1 = Math.min(this.w, x + w),
+      y1 = Math.min(24 * this.ch + this.pad, y + h);
+    y = Math.max(this.pad, y);
+    for (let r = Math.floor((y - this.pad) / this.ch); r * this.ch + this.pad < y1; r++)
+      for (let c = Math.floor(x / this.cw); c * this.cw < x1; c++) {
         const t = this.tile(r * 40 + c),
-          tx = c * CW,
-          ty = r * CH + 2;
+          tx = c * this.cw,
+          ty = r * this.ch + this.pad;
         const ax = Math.max(x, tx) - tx,
-          bx = Math.min(x1, tx + CW) - tx,
+          bx = Math.min(x1, tx + this.cw) - tx,
           ay = Math.max(y, ty) - ty,
-          by = Math.min(y1, ty + CH) - ty;
-        if (bx - ax === CW && by - ay === CH) {
+          by = Math.min(y1, ty + this.ch) - ty;
+        if (bx - ax === this.cw && by - ay === this.ch) {
           t.bg = color;
           t.ch = ' ';
           t.dots.clear();
-        } else for (let j = ay; j < by; j++) for (let i = ax; i < bx; i++) t.dots.set(j * CW + i, color);
+        } else for (let j = ay; j < by; j++) for (let i = ax; i < bx; i++) t.dots.set(j * this.cw + i, color);
         this.dirty.add(r * 40 + c);
       }
   }
 
   tileChar(ch, x, y, fg, bg) {
-    if (x % CW || y % CH || x >= W || y >= 24 * CH) return;
-    const n = (y / CH) * 40 + x / CW,
+    if (x % this.cw || y % this.ch || x >= this.w || y >= 24 * this.ch) return;
+    const n = (y / this.ch) * 40 + x / this.cw,
       t = this.tile(n);
     if (fg !== bg) {
       t.bg = bg;
-      for (const k of t.dots.keys()) if (k < (CH - 1) * CW) t.dots.delete(k);
+      for (const k of t.dots.keys()) if (k < (this.ch - 1) * this.cw) t.dots.delete(k);
     }
     t.ch = ch;
     t.fg = fg;
@@ -171,8 +199,8 @@ export class M8Screen {
     }
     for (const n of this.dirty) {
       const t = this.tile(n),
-        x = (n % 40) * CW,
-        y = Math.floor(n / 40) * CH + 2;
+        x = (n % 40) * this.cw,
+        y = Math.floor(n / 40) * this.ch + this.pad;
       const row = Math.floor(n / 40) - 6,
         lit = this.beat && row >= 0 && row < 16 && row % this.beat.every === 0,
         on = c => `rgb(${lit && c === this.bg ? this.beat.color : c})`;
@@ -180,8 +208,8 @@ export class M8Screen {
         py = j => Math.round(v.dy + j * v.ky),
         x0 = px(x),
         y0 = py(y),
-        x1 = px(x + CW),
-        y1 = py(y + CH);
+        x1 = px(x + this.cw),
+        y1 = py(y + this.ch);
       v.g.fillStyle = on(t.bg);
       v.g.fillRect(x0, y0, x1 - x0, y1 - y0);
       if (t.ch !== ' ')
@@ -201,8 +229,8 @@ export class M8Screen {
         for (const [k, color] of t.dots) {
           // where several pixels share one, the coloured one shows
           if ((color === t.bg) !== same || (same && t.ch === ' ')) continue;
-          const i = k % CW,
-            j = Math.floor(k / CW),
+          const i = k % this.cw,
+            j = Math.floor(k / this.cw),
             left = Math.min(x1 - 1, px(x + i)),
             top = Math.min(y1 - 1, py(y + j));
           v.g.fillStyle = on(color);
@@ -232,8 +260,8 @@ export class M8Screen {
         for (const [k, color] of this.tiles[r * 40 + c]?.dots ?? []) {
           if (!this.loose(this.tiles[r * 40 + c], color)) continue;
           g.fillStyle = `rgb(${color})`;
-          const x = c * CW + (k % CW),
-            y = r * CH + 2 + Math.floor(k / CW),
+          const x = c * this.cw + (k % this.cw),
+            y = r * this.ch + this.pad + Math.floor(k / this.cw),
             x0 = Math.round(dx + x * kx),
             y0 = Math.round(dy + y * ky);
           g.fillRect(
@@ -327,7 +355,14 @@ export class M8Screen {
       cleared: !!this.cleared,
       lines: this.lines ?? null,
       cells: this.cells.flatMap((c, n) =>
-        c ? [[`${n % 40},${Math.floor(n / 40)}`, { ...c, x: (n % 40) * CW, y: Math.floor(n / 40) * CH }]] : []
+        c
+          ? [
+              [
+                `${n % 40},${Math.floor(n / 40)}`,
+                { ...c, x: (n % 40) * this.cw, y: Math.floor(n / 40) * this.ch }
+              ]
+            ]
+          : []
       ),
       tiles: Object.entries(this.tiles).map(([n, t]) => [+n, t.bg, t.ch, t.fg, [...t.dots]])
     };
@@ -357,10 +392,12 @@ export class M8Screen {
     } else if (p[0] === 0xfd && n === 12)
       this.char(String.fromCharCode(p[1]), u16(2), u16(4), rgb(6), rgb(9));
     else if (p[0] === 0xfc && n >= 4) this.wave(rgb(1), p.slice(4));
+    // what the M8 is: its model, its firmware, and which of its letters it draws with (0 small, 1 bold, 2 large)
+    else if (p[0] === 0xff && n === 6) this.use(p[1], p[5]);
   }
 
   rect(x, y, w, h) {
-    if (!x && !y && w >= W && h >= H) {
+    if (!x && !y && w >= this.w && h >= this.h) {
       this.bg = this.color;
       this.cleared = true;
     }
@@ -368,9 +405,13 @@ export class M8Screen {
     this.g.fillRect(x, y, w, h);
     this.tileRect(x, y, w, h, this.color);
     this.line(x, y, w, h);
-    if (w < CW || h < CH) return;
-    for (let r = Math.max(0, Math.ceil((y - 6) / CH)); r < 24 && r * CH + 6 < y + h; r++)
-      for (let c = Math.max(0, Math.ceil((x - 4) / CW)); c < 40 && c * CW + 4 < x + w; c++)
+    if (w < this.cw || h < this.ch) return;
+    for (let r = Math.max(0, Math.ceil((y - this.deep) / this.ch)); r < 24 && r * this.ch + this.deep < y + h; r++)
+      for (
+        let c = Math.max(0, Math.ceil((x - this.cw / 2) / this.cw));
+        c < 40 && c * this.cw + this.cw / 2 < x + w;
+        c++
+      )
         if (this.cells[r * 40 + c]) {
           const n = r * 40 + c;
           if (!this.wiped.has(n)) this.wiped.set(n, this.cells[n]);
@@ -381,15 +422,25 @@ export class M8Screen {
   char(ch, x, y, fg, bg) {
     if (fg !== bg) {
       this.g.fillStyle = `rgb(${bg})`;
-      this.g.fillRect(x, y + 2, CW, CH - 1);
+      this.g.fillRect(x, y + this.pad, this.cw, this.ch - 1);
     }
     if (ch !== ' ') {
-      this.glyph(this.g, ch, x + 4, y + 7, fg, x, y + 2, CW, CH - 1);
+      this.glyph(
+        this.g,
+        ch,
+        x + this.cw / 2,
+        y + this.pad + Math.round((this.ch - 1) / 2),
+        fg,
+        x,
+        y + this.pad,
+        this.cw,
+        this.ch - 1
+      );
     }
     this.tileChar(ch, x, y, fg, bg);
-    if (ch === '>' && y >= 60 && y < 220 && x < 200) {
+    if (ch === '>' && y >= 6 * this.ch && y < 22 * this.ch && x < 25 * this.cw) {
       const now = performance.now(),
-        k = `${x / CW},${y / CH}`,
+        k = `${x / this.cw},${y / this.ch}`,
         m = this.seen.get(k);
       this.seen.set(k, {
         first: m && now - m.last < 200 ? m.first : now,
@@ -397,8 +448,8 @@ export class M8Screen {
         color: fg !== bg && fg !== this.bg ? fg : m?.color
       });
     }
-    if (x % CW || y % CH || x >= W || y >= 24 * CH) return;
-    const n = (y / CH) * 40 + x / CW,
+    if (x % this.cw || y % this.ch || x >= this.w || y >= 24 * this.ch) return;
+    const n = (y / this.ch) * 40 + x / this.cw,
       was = this.cells[n];
     if (was?.ch !== ch || was.fg !== fg || was.bg !== bg) {
       this.cells[n] = { ch, fg, bg };
@@ -408,11 +459,13 @@ export class M8Screen {
 
   wave(color, data) {
     this.g.fillStyle = `rgb(${this.bg})`;
-    this.g.fillRect(0, 0, W, 25);
+    this.g.fillRect(0, 0, this.w, this.scope);
     this.g.fillStyle = `rgb(${color})`;
     data
-      .slice(0, W)
-      .forEach((v, i) => this.g.fillRect(W - Math.min(W, data.length) + i, Math.min(v, 24), 1, 1));
+      .slice(0, this.w)
+      .forEach((v, i) =>
+        this.g.fillRect(this.w - Math.min(this.w, data.length) + i, Math.min(v, this.scope - 1), 1, 1)
+      );
   }
 
   // Playback markers are redrawn about 30 times a second while playing.
@@ -633,7 +686,7 @@ export class M8Screen {
     if (b && step >= b.from && step <= b.to) return true;
     for (let c = 2; c < 32; c++) {
       const t = this.tiles[(6 + step) * 40 + c];
-      for (let i = 0; t && i < CW; i++) if (this.loose(t, t.dots.get(3 * CW + i))) return true;
+      for (let i = 0; t && i < this.cw; i++) if (this.loose(t, t.dots.get(3 * this.cw + i))) return true;
     }
     return false;
   }
@@ -641,11 +694,12 @@ export class M8Screen {
   // The box around a selection, from its first to its last step, and its left and right side in pixels. Null
   // without one.
   box() {
-    const l = this.lines;
+    const l = this.lines,
+      { ch, pad } = this;
     return l?.end
       ? {
-          from: Math.round((l.y - 60) / CH),
-          to: Math.round((l.end - 72) / CH),
+          from: Math.round((l.y - 6 * ch) / ch),
+          to: Math.round((l.end - (7 * ch + pad)) / ch),
           left: l.x,
           right: l.x + l.w - 1
         }
@@ -656,10 +710,12 @@ export class M8Screen {
   // pixels do not tell: while a song plays, the playheads wipe pieces of the box that the M8 does not draw
   // again.
   line(x, y, w, h) {
-    const l = this.lines;
+    const l = this.lines,
+      { cw, ch, pad } = this;
     // all of it cleared
     if (l && h > 1 && x <= l.x && x + w >= l.x + l.w && y <= l.y && y + h > l.y) this.lines = null;
-    if (h !== 1 || w < 12 || x < 16 || x + w > 264 || y < 60 || y > 222) return;
+    // a box round a selection: over the steps, from the first step row down to the last
+    if (h !== 1 || w < cw * 1.5 || x < 2 * cw || x + w > 33 * cw || y < 6 * ch || y > 22 * ch + pad) return;
     const same = l && l.x === x && l.w === w;
     if (this.color === this.bg) {
       if (same && (y === l.y || y === l.end)) this.lines = null;

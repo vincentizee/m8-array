@@ -688,8 +688,10 @@ export class M8Remote {
       const good = x => (x.kind === 'phrase' ? x.step !== null : x.kind === 'chain' && x.cursor !== null);
       const v = await this.until(good, 'a phrase or chain'),
         box = () => this.screen.box(),
-        last = v.kind === 'phrase' ? 232 : 56;
-      const whole = b => b && b.from === 0 && b.to === 15 && b.left <= 24 && b.right >= last;
+        cw = this.screen.cw,
+        // the last column the whole page takes: a phrase is 27 letters from column 3, a chain 5 from column 1
+        last = (v.kind === 'phrase' ? 29 : 7) * cw;
+      const whole = b => b && b.from === 0 && b.to === 15 && b.left <= 3 * cw && b.right >= last;
       const change = async (ok, ms = 500) => {
         for (const end = performance.now() + ms; performance.now() < end; await wait(4))
           if (ok(box())) return true;
