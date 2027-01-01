@@ -2029,6 +2029,12 @@ async function load(value) {
 // ---- live M8 ----
 const screen = new M8Screen($('m8'));
 screen.onPacket = p => log.packet(p);
+// A Model:02 has a bigger screen: the stylesheet sizes it by --m8w and --m8h, 320x240 until it says otherwise.
+screen.onSize = () => {
+  document.documentElement.style.setProperty('--m8w', screen.w + 'px');
+  document.documentElement.style.setProperty('--m8h', screen.h + 'px');
+  arrange();
+};
 
 function showNotes() {
   document.body.classList.toggle('notes', noted);
@@ -3279,13 +3285,15 @@ function watchSelection() {
   if (v?.kind === 'chain') now = { kind: 'chain', from: b.from, to: b.to };
   if (v?.kind === 'song') {
     const first = v.rows[0].row,
-      at = x => Math.max(0, Math.min(7, Math.round(x / 24)));
+      cw = screen.cw,
+      // track 1 starts at column 4, three letters each, and its box sticks out half a letter on either side
+      at = x => Math.max(0, Math.min(7, Math.round(x / (3 * cw))));
     now = {
       kind: 'song',
       from: first + b.from,
       to: first + b.to,
-      left: at(b.left - 29),
-      right: at(b.right - 47)
+      left: at(b.left - (4 * cw - 3)),
+      right: at(b.right - (6 * cw - 1))
     };
     if (sel?.kind === 'song' && b.from === 0 && sel.from < first) now.from = sel.from;
     if (sel?.kind === 'song' && b.to === 15 && sel.to > first + 15) now.to = sel.to;
@@ -3669,8 +3677,8 @@ function arrange() {
   }
   big.style.display = mode === 'full' ? 'block' : 'none';
   if (mode === 'full') {
-    const w = Math.min(720, stage.width * 0.7, ((stage.height - 16) * 4) / 3),
-      h = (w * 3) / 4,
+    const w = Math.min(720, stage.width * 0.7, ((stage.height - 16) * screen.w) / screen.h),
+      h = (w * screen.h) / screen.w,
       clamp = (v, max) => Math.max(8, Math.min(max - 8, v));
     const x = c ? c.left + c.width / 2 - stage.left : stage.width / 2,
       y = c ? c.top + c.height / 2 - stage.top : stage.height / 2;
